@@ -2,8 +2,10 @@
 <!doctype html>
 <html lang="ku">
 <head>
-<meta charset="utf-8">
+<meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+
+<title>Yariga Yari Player</title>
 
 <style>
 *{box-sizing:border-box}
@@ -36,20 +38,6 @@ video{
  z-index:10;
 }
 
-#f{
- position:fixed;
- top:14px;
- right:14px;
- width:42px;
- height:42px;
- border:1px solid #ffffff30;
- border-radius:14px;
- background:#171717dd;
- color:white;
- font-size:21px;
- cursor:pointer;
-}
-
 #start{
  position:fixed;
  inset:0;
@@ -79,8 +67,8 @@ video{
  transform:translateX(-50%);
  display:none;
  align-items:center;
- gap:13px;
- padding:10px 17px;
+ gap:10px;
+ padding:10px 14px;
  background:#171717e8;
  border:1px solid #ffffff20;
  border-radius:20px;
@@ -88,8 +76,9 @@ video{
 }
 
 .ctrl{
- width:40px;
- height:40px;
+ min-width:42px;
+ height:42px;
+ padding:0 10px;
  border:0;
  border-radius:13px;
  background:#ffffff12;
@@ -102,6 +91,12 @@ video{
  background:#d71920;
 }
 
+#embed{
+ font-size:14px;
+ font-weight:bold;
+ letter-spacing:.3px;
+}
+
 #loading{
  position:fixed;
  top:50%;
@@ -111,12 +106,27 @@ video{
  display:none;
  z-index:3;
  font-size:13px;
+ text-align:center;
 }
 
-/* FULLSCREEN DESIGN */
+#toast{
+ position:fixed;
+ bottom:110px;
+ left:50%;
+ transform:translateX(-50%);
+ background:#222;
+ color:#fff;
+ padding:10px 17px;
+ border-radius:12px;
+ font-size:12px;
+ display:none;
+ z-index:20;
+ white-space:nowrap;
+}
+
+/* FULLSCREEN */
 
 :fullscreen #controls,
-:fullscreen #f,
 :fullscreen #start{
  display:none !important;
 }
@@ -127,12 +137,9 @@ video{
  font-size:9px;
 }
 
-/* iOS FULLSCREEN */
-
 video::-webkit-media-controls{
  display:none !important;
 }
-
 </style>
 </head>
 
@@ -141,6 +148,7 @@ video::-webkit-media-controls{
 <video
  id="v"
  playsinline
+ preload="auto"
  controlslist="nodownload noplaybackrate nofullscreen"
 ></video>
 
@@ -148,19 +156,20 @@ video::-webkit-media-controls{
  <button id="play">▶</button>
 </div>
 
-<div id="loading">Loading...</div>
+<div id="loading">خەریکی ئامادەکردنی پەخشە...</div>
 
 <div id="controls">
  <button class="ctrl" id="toggle">Ⅱ</button>
  <button class="ctrl" id="mute">🔊</button>
  <button class="ctrl" id="full">⛶</button>
+ <button class="ctrl" id="embed">⧉ Embed</button>
 </div>
+
+<div id="toast">لینک کۆپی کرا!</div>
 
 <div id="t" dir="ltr">
  www.yarigagame.cyou
 </div>
-
-<button id="f">⛶</button>
 
 <script src="https://cdn.jsdelivr.net/npm/hls.js@1"></script>
 
@@ -171,119 +180,232 @@ const src="https://cp11.adabmedia.com/hls2/bein1.m3u8";
 const start=document.getElementById("start");
 const loading=document.getElementById("loading");
 const controls=document.getElementById("controls");
+const toast=document.getElementById("toast");
 
 let h=null;
+let started=false;
+let retryTimer=null;
+
+/* HLS FAST CONFIGURATION */
 
 function setup(){
 
  if(Hls.isSupported()){
 
   h=new Hls({
+
    enableWorker:true,
+
    lowLatencyMode:true,
-   backBufferLength:30,
-   maxBufferLength:20,
-   maxMaxBufferLength:30,
-   manifestLoadingMaxRetry:6,
-   levelLoadingMaxRetry:6,
-   fragLoadingMaxRetry:6,
-   manifestLoadingRetryDelay:1000,
-   levelLoadingRetryDelay:1000,
-   fragLoadingRetryDelay:1000
+
+   startFragPrefetch:true,
+
+   backBufferLength:15,
+
+   maxBufferLength:12,
+
+   maxMaxBufferLength:20,
+
+   maxBufferSize:30*1000*1000,
+
+   liveSyncDurationCount:2,
+
+   liveMaxLatencyDurationCount:4,
+
+   maxLiveSyncPlaybackRate:1.5,
+
+   maxStarvationDelay:2,
+
+   maxLoadingDelay:2,
+
+   manifestLoadingMaxRetry:8,
+
+   levelLoadingMaxRetry:8,
+
+   fragLoadingMaxRetry:8,
+
+   manifestLoadingRetryDelay:500,
+
+   levelLoadingRetryDelay:500,
+
+   fragLoadingRetryDelay:500,
+
+   manifestLoadingMaxRetryTimeout:4000,
+
+   levelLoadingMaxRetryTimeout:4000,
+
+   fragLoadingMaxRetryTimeout:4000,
+
+   abrEwmaDefaultEstimate:5000000,
+
+   testBandwidth:true
+
   });
 
-  h.loadSource(src);
   h.attachMedia(v);
+
+  h.loadSource(src);
+
+  h.on(Hls.Events.MANIFEST_PARSED,()=>{
+
+   loading.textContent="پەخش ئامادەیە";
+
+  });
 
   h.on(Hls.Events.ERROR,(event,data)=>{
 
-   if(data.fatal){
+   if(!data.fatal)return;
 
-    if(data.type===Hls.ErrorTypes.NETWORK_ERROR){
-     h.startLoad();
+   if(data.type===Hls.ErrorTypes.NETWORK_ERROR){
 
-    }else if(data.type===Hls.ErrorTypes.MEDIA_ERROR){
-     h.recoverMediaError();
+    h.startLoad(-1);
 
-    }else{
-     h.destroy();
-     h=null;
-     setTimeout(setup,1500);
-    }
    }
+
+   else if(data.type===Hls.ErrorTypes.MEDIA_ERROR){
+
+    h.recoverMediaError();
+
+   }
+
+   else{
+
+    loading.textContent="دووبارە هەوڵدانەوە...";
+
+    h.destroy();
+    h=null;
+
+    clearTimeout(retryTimer);
+
+    retryTimer=setTimeout(()=>{
+
+     setup();
+
+     if(started){
+      setTimeout(()=>{
+       if(h)h.startLoad(-1);
+      },500);
+     }
+
+    },1000);
+   }
+
   });
 
  }else if(v.canPlayType("application/vnd.apple.mpegurl")){
+
   v.src=src;
+
+  v.load();
+
  }
 }
+
+/* PRELOAD STREAM WITHOUT AUTOPLAY */
+
+setup();
 
 /* PLAY */
 
 document.getElementById("play").onclick=async()=>{
 
+ started=true;
+
  start.style.display="none";
+
  controls.style.display="flex";
+
  loading.style.display="block";
 
- if(!h && !v.src) setup();
+ loading.textContent="خەریکی کردنەوەی پەخشە...";
 
  try{
+
+  if(h){
+   h.startLoad(-1);
+  }
+
   await v.play();
 
  }catch(e){
 
-  loading.textContent="دووبارە Play بکە";
+  loading.textContent="پەخش نەکرا، دووبارە هەوڵ بدە";
+
   start.style.display="flex";
+
   controls.style.display="none";
+
+  started=false;
+
  }
 };
 
 /* LOADING */
 
 v.addEventListener("playing",()=>{
+
  loading.style.display="none";
+
 });
 
 v.addEventListener("waiting",()=>{
+
  loading.style.display="block";
+
+ loading.textContent="خەریکی بارکردنی پەخشە...";
+
 });
 
 v.addEventListener("error",()=>{
- loading.textContent="کێشە لە پەخشدا";
+
  loading.style.display="block";
+
+ loading.textContent="کێشە لە پەخشدا";
+
 });
 
-/* PAUSE / PLAY */
+/* PLAY PAUSE */
 
 document.getElementById("toggle").onclick=()=>{
+
  if(v.paused){
+
   v.play();
+
  }else{
+
   v.pause();
+
  }
+
 };
 
 v.addEventListener("play",()=>{
+
  document.getElementById("toggle").textContent="Ⅱ";
+
 });
 
 v.addEventListener("pause",()=>{
+
  document.getElementById("toggle").textContent="▶";
+
 });
 
 /* SOUND */
 
 document.getElementById("mute").onclick=()=>{
+
  v.muted=!v.muted;
 
  document.getElementById("mute").textContent=
  v.muted?"🔇":"🔊";
+
 };
 
 /* FULLSCREEN */
 
-function fullscreen(){
+document.getElementById("full").onclick=()=>{
 
  if(!document.fullscreenElement){
 
@@ -292,29 +414,83 @@ function fullscreen(){
  }else{
 
   document.exitFullscreen();
- }
-}
 
-document.getElementById("full").onclick=fullscreen;
-document.getElementById("f").onclick=fullscreen;
+ }
+
+};
+
+/* EMBED LINK COPY */
+
+document.getElementById("embed").onclick=async()=>{
+
+ const embedURL=new URL(window.location.href);
+
+ embedURL.searchParams.set("embed","1");
+
+ const link=embedURL.href;
+
+ try{
+
+  await navigator.clipboard.writeText(link);
+
+  toast.textContent="لینکی Embed کۆپی کرا ✓";
+
+  toast.style.display="block";
+
+  setTimeout(()=>{
+
+   toast.style.display="none";
+
+  },2000);
+
+ }catch(e){
+
+  const input=document.createElement("textarea");
+
+  input.value=link;
+
+  document.body.appendChild(input);
+
+  input.select();
+
+  document.execCommand("copy");
+
+  input.remove();
+
+  toast.textContent="لینکی Embed کۆپی کرا ✓";
+
+  toast.style.display="block";
+
+  setTimeout(()=>{
+
+   toast.style.display="none";
+
+  },2000);
+
+ }
+
+};
 
 /* FULLSCREEN CHANGE */
 
 document.addEventListener("fullscreenchange",()=>{
 
- const isFull=!!document.fullscreenElement;
-
- if(isFull){
+ if(document.fullscreenElement){
 
   controls.style.display="none";
+
   start.style.display="none";
 
  }else{
 
-  if(!v.paused){
+  if(started && !v.paused){
+
    controls.style.display="flex";
+
   }
+
  }
+
 });
 
 </script>
