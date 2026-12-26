@@ -4,32 +4,38 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+
 <style>
 *{box-sizing:border-box}
+
 body{
  margin:0;
  background:#000;
  font-family:Arial,sans-serif;
  overflow:hidden;
 }
+
 video{
  width:100vw;
  height:100vh;
  object-fit:contain;
  background:#000;
 }
+
 #t{
  position:fixed;
- bottom:24px;
+ bottom:12px;
  left:0;
  width:100%;
  text-align:center;
  color:#ffffffa8;
- font-size:11px;
+ font-size:9px;
  letter-spacing:1px;
  pointer-events:none;
  text-shadow:0 1px 5px #000;
+ z-index:10;
 }
+
 #f{
  position:fixed;
  top:14px;
@@ -43,6 +49,7 @@ video{
  font-size:21px;
  cursor:pointer;
 }
+
 #start{
  position:fixed;
  inset:0;
@@ -52,6 +59,7 @@ video{
  background:radial-gradient(circle,#202020 0%,#000 75%);
  z-index:5;
 }
+
 #play{
  width:82px;
  height:82px;
@@ -63,6 +71,7 @@ video{
  box-shadow:0 0 35px #e0000050;
  cursor:pointer;
 }
+
 #controls{
  position:fixed;
  bottom:55px;
@@ -77,6 +86,7 @@ video{
  border-radius:20px;
  z-index:4;
 }
+
 .ctrl{
  width:40px;
  height:40px;
@@ -87,7 +97,11 @@ video{
  font-size:19px;
  cursor:pointer;
 }
-.ctrl:active{background:#d71920}
+
+.ctrl:active{
+ background:#d71920;
+}
+
 #loading{
  position:fixed;
  top:50%;
@@ -98,11 +112,37 @@ video{
  z-index:3;
  font-size:13px;
 }
+
+/* FULLSCREEN DESIGN */
+
+:fullscreen #controls,
+:fullscreen #f,
+:fullscreen #start{
+ display:none !important;
+}
+
+:fullscreen #t{
+ display:block !important;
+ bottom:8px;
+ font-size:9px;
+}
+
+/* iOS FULLSCREEN */
+
+video::-webkit-media-controls{
+ display:none !important;
+}
+
 </style>
 </head>
+
 <body>
 
-<video id="v" playsinline controlslist="nodownload noplaybackrate"></video>
+<video
+ id="v"
+ playsinline
+ controlslist="nodownload noplaybackrate nofullscreen"
+></video>
 
 <div id="start">
  <button id="play">▶</button>
@@ -116,20 +156,28 @@ video{
  <button class="ctrl" id="full">⛶</button>
 </div>
 
-<div id="t" dir="ltr">www.yarigagame.cyou</div>
+<div id="t" dir="ltr">
+ www.yarigagame.cyou
+</div>
+
+<button id="f">⛶</button>
 
 <script src="https://cdn.jsdelivr.net/npm/hls.js@1"></script>
+
 <script>
 const v=document.getElementById("v");
 const src="https://cp11.adabmedia.com/hls2/bein1.m3u8";
 
-let h=null;
 const start=document.getElementById("start");
 const loading=document.getElementById("loading");
 const controls=document.getElementById("controls");
 
+let h=null;
+
 function setup(){
+
  if(Hls.isSupported()){
+
   h=new Hls({
    enableWorker:true,
    lowLatencyMode:true,
@@ -143,15 +191,20 @@ function setup(){
    levelLoadingRetryDelay:1000,
    fragLoadingRetryDelay:1000
   });
+
   h.loadSource(src);
   h.attachMedia(v);
 
   h.on(Hls.Events.ERROR,(event,data)=>{
+
    if(data.fatal){
+
     if(data.type===Hls.ErrorTypes.NETWORK_ERROR){
      h.startLoad();
+
     }else if(data.type===Hls.ErrorTypes.MEDIA_ERROR){
      h.recoverMediaError();
+
     }else{
      h.destroy();
      h=null;
@@ -159,12 +212,16 @@ function setup(){
     }
    }
   });
+
  }else if(v.canPlayType("application/vnd.apple.mpegurl")){
   v.src=src;
  }
 }
 
+/* PLAY */
+
 document.getElementById("play").onclick=async()=>{
+
  start.style.display="none";
  controls.style.display="flex";
  loading.style.display="block";
@@ -173,12 +230,16 @@ document.getElementById("play").onclick=async()=>{
 
  try{
   await v.play();
+
  }catch(e){
+
   loading.textContent="دووبارە Play بکە";
   start.style.display="flex";
   controls.style.display="none";
  }
 };
+
+/* LOADING */
 
 v.addEventListener("playing",()=>{
  loading.style.display="none";
@@ -193,6 +254,8 @@ v.addEventListener("error",()=>{
  loading.style.display="block";
 });
 
+/* PAUSE / PLAY */
+
 document.getElementById("toggle").onclick=()=>{
  if(v.paused){
   v.play();
@@ -204,23 +267,56 @@ document.getElementById("toggle").onclick=()=>{
 v.addEventListener("play",()=>{
  document.getElementById("toggle").textContent="Ⅱ";
 });
+
 v.addEventListener("pause",()=>{
  document.getElementById("toggle").textContent="▶";
 });
 
+/* SOUND */
+
 document.getElementById("mute").onclick=()=>{
  v.muted=!v.muted;
+
  document.getElementById("mute").textContent=
  v.muted?"🔇":"🔊";
 };
 
-document.getElementById("full").onclick=()=>{
+/* FULLSCREEN */
+
+function fullscreen(){
+
  if(!document.fullscreenElement){
-  document.documentElement.requestFullscreen();
+
+  document.documentElement.requestFullscreen().catch(()=>{});
+
  }else{
+
   document.exitFullscreen();
  }
-};
+}
+
+document.getElementById("full").onclick=fullscreen;
+document.getElementById("f").onclick=fullscreen;
+
+/* FULLSCREEN CHANGE */
+
+document.addEventListener("fullscreenchange",()=>{
+
+ const isFull=!!document.fullscreenElement;
+
+ if(isFull){
+
+  controls.style.display="none";
+  start.style.display="none";
+
+ }else{
+
+  if(!v.paused){
+   controls.style.display="flex";
+  }
+ }
+});
+
 </script>
 </body>
 </html>
